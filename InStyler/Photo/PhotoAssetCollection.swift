@@ -8,7 +8,7 @@
 //
 import Photos
 
-class PhotoAssetCollection: RandomAccessCollection {
+nonisolated class PhotoAssetCollection: RandomAccessCollection {
     private(set) var fetchResult: PHFetchResult<PHAsset>
     private var iteratorIndex: Int = 0
     
@@ -39,7 +39,7 @@ class PhotoAssetCollection: RandomAccessCollection {
     }
 }
 
-extension PhotoAssetCollection: Sequence, IteratorProtocol {
+nonisolated extension PhotoAssetCollection: Sequence, IteratorProtocol {
 
     func next() -> PhotoAsset? {
         if iteratorIndex >= count {

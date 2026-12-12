@@ -8,7 +8,7 @@
 //
 import Photos
 
-struct PhotoAsset: Identifiable {
+nonisolated struct PhotoAsset: Identifiable {
     var id: String { identifier }
     var identifier: String = UUID().uuidString
     var index: Int?
@@ -67,19 +67,19 @@ struct PhotoAsset: Identifiable {
     }
 }
 
-extension PhotoAsset: Equatable {
+nonisolated extension PhotoAsset: Equatable {
     static func ==(lhs: PhotoAsset, rhs: PhotoAsset) -> Bool {
         (lhs.identifier == rhs.identifier) && (lhs.isFavorite == rhs.isFavorite)
     }
 }
 
-extension PhotoAsset: Hashable {
+nonisolated extension PhotoAsset: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(identifier)
     }
 }
 
-extension PHObject: @retroactive Identifiable {
+nonisolated extension PHObject: @retroactive Identifiable {
     public var id: String { localIdentifier }
 }
 

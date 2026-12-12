@@ -25,6 +25,15 @@ protocol CameraControllerUIDelegate {
     func inErrorState(_: Bool)
 }
 
+// Encapsulate AVAssetWriter state so it lives strictly on the video output queue
+final class VideoRecordingSession: @unchecked Sendable {
+    var assetWriter: AVAssetWriter?
+    var videoInput: AVAssetWriterInput?
+    var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
+    var isRecording = false
+    // Add any timestamp/session-started flags here
+}
+
 class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
     var captureSession: AVCaptureSession?
     var frontCamera: AVCaptureDevice?
@@ -179,15 +188,15 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
     }
 
     //MARK: - Prepare method
-    @Sendable func prepare(completionHandler: @Sendable @escaping (Error?) -> Void){
+    func prepare(completionHandler: @Sendable @escaping (Error?) -> Void){
         erroredOut = false
         //MARK: - Create capture session
-        @Sendable func createCaptureSession(){
+        func createCaptureSession(){
             self.captureSession = AVCaptureSession()
         }
         
         //MARK: - Configure capture devices
-        @Sendable func configureCaptureDevices() throws {
+        func configureCaptureDevices() throws {
             let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: AVMediaType.video, position: useFront ? .front : .back)
             self.frontCamera = camera
             
@@ -196,7 +205,7 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
         }
         
         //MARK: - Configure device input
-        @Sendable func configureDeviceInputs() throws {
+        func configureDeviceInputs() throws {
             guard let captureSession = captureSession else { throw CameraControllerError.captureSessionIsMissing }
             
             if let frontCamera = frontCamera {
@@ -216,7 +225,7 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
         }
         
         //MARK: - Configure audio input
-        @Sendable func configureAudioInputs() throws {
+        func configureAudioInputs() throws {
             guard let captureSession = self.captureSession else { throw CameraControllerError.captureSessionIsMissing }
             
             guard let audioDevice = self.audioDevice else { return }
@@ -397,14 +406,15 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
             videoQueue.removeAll()
             audioQueue.removeAll()
             
-            @Sendable func processErroringOut(){
-                Task {@MainActor [weak self] in
-                    if !(self?.showError ?? false) && !(self?.erroredOut ?? false) {
-                        self?.erroredOut = false
-                        self?.showError = true
+            let processErroringOut: @Sendable () -> Void = { [weak self] in
+                    Task <Void, Never> { @MainActor in
+                        guard let self else { return }
+                        if !self.showError && !self.erroredOut {
+                            self.erroredOut = false
+                            self.showError = true
+                        }
                     }
                 }
-            }
             
             if (videoWriter != nil) {
                 videoWriter!.finishWriting { [weak self] in
@@ -418,19 +428,24 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
                     self!.mikeOutput?.setSampleBufferDelegate(self, queue: DispatchQueue(label: "sample buffer"))
                     
 #if DEBUG
-                    func pringVideoWriterStatus() {
-                        print("cancelling writing")
-                        let status = switch self!.videoWriter!.status {
-                        case .completed: "status: completed"
-                        case .writing: "status: writing"
-                        case .cancelled: "status: cancelled"
-                        case .failed: "status: failed"
-                        case .unknown: "status: unknown"
-                        default: "status: Undocumented"
+                    nonisolated(unsafe) let unsafeSelf = self
+                    let pringVideoWriterStatus = {
+                        Task<Void, Never> { @MainActor in
+                            guard let unsafeSelf else {return}
+                            print("cancelling writing")
+                            let status = switch unsafeSelf.videoWriter?.status {
+                            case .completed: "status: completed"
+                            case .writing: "status: writing"
+                            case .cancelled: "status: cancelled"
+                            case .failed: "status: failed"
+                            case .unknown: "status: unknown"
+                            case nil: "status: nil"
+                            @unknown default: "status: Undocumented"
+                            }
+                            print(status)
                         }
-                        print(status)
                     }
-                    
+
                     print("called finishWriting \(String(describing: self?.outputFileLocation))")
 #endif
                     self!.recordingStartTime = 0
@@ -809,7 +824,7 @@ class CameraController: NSObject, @unchecked Sendable, PreviewOrienting {
 }
 
 //MARK: - Sample buffer delegates
-extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
+extension CameraController: @preconcurrency AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         if !acceptingSamples { return }
         if output == cameraOutput {
@@ -823,7 +838,7 @@ extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 }
 
-extension CameraController:  AVCaptureAudioDataOutputSampleBufferDelegate {
+extension CameraController: @preconcurrency AVCaptureAudioDataOutputSampleBufferDelegate {
     // Already...
 }
 

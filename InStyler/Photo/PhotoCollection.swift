@@ -192,7 +192,7 @@ class PhotoCollection: NSObject, ObservableObject, @unchecked Sendable {
     }
 }
 
-extension PhotoCollection: PHPhotoLibraryChangeObserver {
+extension PhotoCollection: @preconcurrency PHPhotoLibraryChangeObserver {
     
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         guard let changes = changeInstance.changeDetails(for: self.photoAssets.fetchResult) else { return }

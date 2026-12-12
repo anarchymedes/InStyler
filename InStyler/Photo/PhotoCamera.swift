@@ -333,17 +333,20 @@ class PhotoCamera: NSObject, @unchecked Sendable {
                 photoSettings.previewPhotoFormat = [kCVPixelBufferPixelFormatTypeKey as String: previewPhotoPixelFormatType]
             }
             photoSettings.photoQualityPrioritization = .balanced
-
-            // Use maxPhotoDimensions instead of deprecated high-resolution flags
-            if let device = self.deviceInput?.device {
-                let dims = self.bestMaxPhotoDimensions(for: device)
-                photoSettings.maxPhotoDimensions = dims
-            }
             
-            if let photoOutputVideoConnection = photoOutput.connection(with: .video) {
-                let orientation = self.videoOrientation()
-                if let angle = orientation.0, photoOutputVideoConnection.isVideoRotationAngleSupported(angle) {
-                    photoOutputVideoConnection.videoRotationAngle = angle
+            Task { @MainActor  in
+                
+                // Use maxPhotoDimensions instead of deprecated high-resolution flags
+                if let device = self.deviceInput?.device {
+                    let dims = self.bestMaxPhotoDimensions(for: device)
+                    photoSettings.maxPhotoDimensions = dims
+                }
+                
+                if let photoOutputVideoConnection = photoOutput.connection(with: .video) {
+                    let orientation = self.videoOrientation()
+                    if let angle = orientation.0, photoOutputVideoConnection.isVideoRotationAngleSupported(angle) {
+                        photoOutputVideoConnection.videoRotationAngle = angle
+                    }
                 }
             }
             
@@ -352,7 +355,7 @@ class PhotoCamera: NSObject, @unchecked Sendable {
     }
 }
 
-extension PhotoCamera: AVCapturePhotoCaptureDelegate {
+extension PhotoCamera: @preconcurrency AVCapturePhotoCaptureDelegate {
     
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         
